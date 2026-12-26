@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two HTMLTextures on one canvas · three.js r188</title>
+<link rel="icon" href="data:,">
+<style>
+body{margin:0 auto;max-width:780px;padding:clamp(16px,5vw,60px) 16px;color:#18253a;background:#f9fafb;font:16px/1.55 system-ui,sans-serif}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:8px 0 20px;letter-spacing:-.035em}
+small,footer{font-size:13px;color:#44546a}
+a{color:#164bad;text-underline-offset:3px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0}
+nav a{font-size:14px;padding:7px 12px;border:1px solid #aab8ce;border-radius:6px;text-decoration:none}
+nav a[aria-current]{background:#173658;color:white;border-color:#173658}
+canvas{display:block;border-radius:6px;outline:1px solid #b6c2d4}
+#labels{width:300px;display:flex;font:13px/2.4 system-ui,sans-serif;text-align:center}
+#labels span{flex:1}
+#status{font-weight:600}
+.scroll{overflow-x:auto}
+table{width:100%;font:14px/1.35 system-ui,sans-serif;white-space:nowrap;border-collapse:collapse}
+td,th{padding:10px 8px;text-align:left;border-bottom:1px solid #d5dde6}
+th{font-size:13px;color:#44546a}
+i{display:inline-block;border:1px solid #8092a7;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+details,footer{margin-top:20px}summary{cursor:pointer}pre{font-size:12px;overflow:auto}
+</style>
+<body>
+<small>three.js r188 · WebGLRenderer · Native HTML-in-Canvas</small>
+<h1>Two HTMLTextures on one canvas</h1>
+<p>After B is removed and disposed, A should turn cyan. The white DataTexture is a control. Switch modes to rerun the same sequence with a different attachment order.</p>
+<nav><a href="./">Pre-attached elements</a><a href="./?renderer">Renderer appends elements</a></nav>
+<div id="preview"></div>
+<div id="labels"><span>A</span><span>B</span><span>Control</span></div>
+<p id="status" role="status">Waiting for the first frame…</p>
+<div class="scroll"><table>
+<thead><tr><th>Requested change</th><th>A</th><th>B</th><th>Control</th><th>onpaint</th><th>Listener</th></tr></thead>
+<tbody></tbody></table></div>
+<p>Each row shows the center pixels after 20 animation frames. The last two columns count calls to the application's <code>onpaint</code> property and its separate <code>paint</code> listener. They should match.</p>
+<details><summary>Raw RGBA samples and handler state</summary><div id="raw"></div></details>
+<footer><a href="https://github.com/postmelee/three.js/blob/gh-pages/index.html">View source</a> · <a href="./three-r188-htmltexture-mac.zip">Download the minimal reproduction</a> · <a href="./LICENSE">License</a></footer>
+<script>
+const statusLine = document.getElementById('status');
+window.addEventListener('error', e => statusLine.textContent = e.message || 'Could not load the example.');
+window.addEventListener('unhandledrejection', e => statusLine.textContent = String(e.reason));
+</script>
+<script type="importmap">
+{ "imports": { "three": "./build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const preattach = location.search !== '?renderer';
+document.querySelectorAll( 'nav a' )[ preattach ? 0 : 1 ].setAttribute( 'aria-current', 'page' );
+if ( typeof HTMLCanvasElement.prototype.requestPaint !== 'function' || typeof window.WebGL2RenderingContext?.prototype.texElementSubImage2D !== 'function' ) {
+
+    throw new Error( 'This example needs Chrome with native HTML-in-Canvas and WebGL 2 support.' );
+
+}
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize( 300, 100 );
+const canvas = renderer.domElement;
+document.getElementById( 'preview' ).append( canvas );
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera( - 1.5, 1.5, 0.5, - 0.5, 0.1, 10 );
+camera.position.z = 2;
+const plane = new THREE.PlaneGeometry();
+
+let handlers = 0, listeners = 0;
+canvas.onpaint = () => handlers ++;
+canvas.addEventListener( 'paint', () => listeners ++ );
+
+function add( x, map ) {
+
+    const mesh = new THREE.Mesh( plane, new THREE.MeshBasicMaterial( { map } ) );
+    mesh.position.x = x;
+    scene.add( mesh );
+    return mesh;
+
+}
+
+function html( x, color ) {
+
+    const el = document.createElement( 'div' );
+    el.style.cssText = 'width:64px;height:64px;background:' + color;
+    if ( preattach ) {
+
+        canvas.setAttribute( 'content', 'drawable' );
+        el.setAttribute( 'drawable', '' );
+        canvas.append( el );
+
+    }
+    return add( x, new THREE.HTMLTexture( el ) );
+
+}
+
+async function sample() {
+
+    for ( let i = 0; i < 20; i ++ ) {
+
+        await new Promise( requestAnimationFrame );
+        renderer.render( scene, camera );
+
+    }
+    const gl = renderer.getContext();
+    const pixel = new Uint8Array( 4 );
+    const rgb = [ 50, 150, 250 ].map( x => {
+
+        gl.readPixels( x, 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel );
+        return Array.from( pixel );
+
+    } );
+    const line = document.createElement( 'pre' );
+    line.textContent = JSON.stringify( { rgb, handlers, listeners, cleared: canvas.onpaint === null } );
+    document.getElementById( 'raw' ).append( line );
+
+    const rows = document.querySelector( 'tbody' );
+    const index = rows.rows.length;
+    const row = rows.insertRow();
+    row.insertCell().textContent = [ 'A → red', 'A → lime', 'Add blue B', 'B → magenta', 'A → yellow', 'Dispose B, A → cyan' ][ index ];
+    const names = { '255,0,0': 'Red', '0,255,0': 'Lime', '0,0,255': 'Blue', '255,0,255': 'Magenta', '255,255,0': 'Yellow', '0,255,255': 'Cyan', '255,255,255': 'White', '0,0,0': 'Black' };
+    const colors = rgb.map( pixel => pixel.slice( 0, 3 ).join( ',' ) );
+    for ( const color of colors ) {
+
+        const cell = row.insertCell();
+        const chip = document.createElement( 'i' );
+        chip.style.background = 'rgb(' + color + ')';
+        cell.append( chip, names[ color ] || color );
+
+    }
+    row.insertCell().textContent = handlers;
+    row.insertCell().textContent = listeners;
+    if ( index === 5 ) {
+
+        statusLine.textContent = 'A is ' + ( names[ colors[ 0 ] ] || colors[ 0 ] ).toLowerCase() + ' after disposal. Expected cyan. ' +
+            ( canvas.onpaint === null ? 'The app’s onpaint handler was cleared.' : 'The onpaint property is set.' );
+
+    }
+
+}
+
+const control = new THREE.DataTexture( new Uint8Array( [ 255, 255, 255, 255 ] ), 1, 1 );
+control.needsUpdate = true;
+add( 1, control );
+const a = html( - 1, 'red' );
+await sample();
+a.material.map.image.style.background = 'lime';
+await sample();
+const b = html( 0, 'blue' );
+await sample();
+b.material.map.image.style.background = 'magenta';
+await sample();
+a.material.map.image.style.background = 'yellow';
+await sample();
+scene.remove( b );
+b.material.map.dispose();
+a.material.map.image.style.background = 'cyan';
+await sample();
+</script>
+</body></html>
