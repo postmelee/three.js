@@ -11,7 +11,6 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	const _imageDimensions = new Vector2();
 	const _videoTextures = new WeakMap();
-	const _htmlTextures = new Set();
 	let _canvas;
 
 	const _sources = new WeakMap(); // maps WebglTexture objects to instances of TextureSource
@@ -377,9 +376,9 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		}
 
-		if ( texture.isHTMLTexture ) {
+		if ( texture.isHTMLTexture && texture._canvas === _gl.canvas ) {
 
-			_htmlTextures.delete( texture );
+			texture._setCanvas( null );
 
 		}
 
@@ -415,7 +414,6 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 		}
 
 		_tracked.clear();
-		_htmlTextures.clear();
 
 	}
 
@@ -1327,29 +1325,11 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 					if ( canvas.getAttribute( 'content' ) !== 'drawable' ) canvas.setAttribute( 'content', 'drawable' );
 					if ( ! image.hasAttribute( 'drawable' ) ) image.setAttribute( 'drawable', '' );
 
+					texture._setCanvas( canvas );
+
 					if ( image.parentNode !== canvas ) {
 
 						canvas.appendChild( image );
-
-						// Register and set up a shared paint callback for all HTMLTextures.
-						_htmlTextures.add( texture );
-
-						canvas.onpaint = ( event ) => {
-
-							const changed = event.changedElements;
-
-							for ( const t of _htmlTextures ) {
-
-								if ( changed.includes( t.image ) ) {
-
-									t.needsUpdate = true;
-
-								}
-
-							}
-
-						};
-
 						canvas.requestPaint();
 						return;
 

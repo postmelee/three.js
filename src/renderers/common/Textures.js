@@ -71,13 +71,6 @@ class Textures extends DataMap {
 		this.bindings = null;
 
 		/**
-		 * A set of HTMLTextures that need paint updates.
-		 *
-		 * @type {Set<HTMLTexture>}
-		 */
-		this._htmlTextures = new Set();
-
-		/**
 		 * Stores weak references to the textures and render targets
 		 * with attached `dispose` event listeners.
 		 *
@@ -122,8 +115,6 @@ class Textures extends DataMap {
 		}
 
 		this._tracked.clear();
-
-		this._htmlTextures.clear();
 
 		super.dispose();
 
@@ -350,31 +341,7 @@ class Textures extends DataMap {
 
 				}
 
-				// Set up shared paint callback for all HTMLTextures.
-
-				if ( this._htmlTextures.size === 0 ) {
-
-					const htmlTextures = this._htmlTextures;
-
-					canvas.onpaint = ( event ) => {
-
-						const changed = event && event.changedElements;
-
-						for ( const t of htmlTextures ) {
-
-							if ( ! changed || changed.includes( t.image ) ) {
-
-								t.needsUpdate = true;
-
-							}
-
-						}
-
-					};
-
-				}
-
-				this._htmlTextures.add( texture );
+				texture._setCanvas( canvas );
 
 			}
 
@@ -778,7 +745,11 @@ class Textures extends DataMap {
 
 			}
 
-			this._htmlTextures.delete( texture );
+			if ( texture.isHTMLTexture && texture._canvas === this.renderer.domElement ) {
+
+				texture._setCanvas( null );
+
+			}
 
 			this.delete( texture );
 

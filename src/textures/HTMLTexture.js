@@ -39,32 +39,49 @@ class HTMLTexture extends Texture {
 
 		this.needsUpdate = true;
 
+		this._canvas = null;
+		this._onPaint = ( event ) => {
+
+			if ( ! event.changedElements || event.changedElements.includes( this.image ) ) {
+
+				this.needsUpdate = true;
+
+			}
+
+		};
+
 		const parent = element ? element.parentNode : null;
 
 		if ( parent !== null && 'requestPaint' in parent ) {
 
-			parent.onpaint = () => {
-
-				this.needsUpdate = true;
-
-			};
-
+			this._setCanvas( parent );
 			parent.requestPaint();
 
 		}
 
 	}
 
+	/**
+	 * Tracks the canvas that owns the listener, even if the element is detached before disposal.
+	 *
+	 * @private
+	 * @param {?HTMLCanvasElement} canvas - The canvas to listen to, or null to stop listening.
+	 */
+	_setCanvas( canvas ) {
+
+		if ( this._canvas === canvas ) return;
+
+		if ( this._canvas !== null ) this._canvas.removeEventListener( 'paint', this._onPaint );
+
+		this._canvas = canvas;
+
+		if ( canvas !== null ) canvas.addEventListener( 'paint', this._onPaint );
+
+	}
+
 	dispose() {
 
-		const parent = this.image ? this.image.parentNode : null;
-
-		if ( parent !== null && 'onpaint' in parent ) {
-
-			parent.onpaint = null;
-
-		}
-
+		this._setCanvas( null );
 		super.dispose();
 
 	}
